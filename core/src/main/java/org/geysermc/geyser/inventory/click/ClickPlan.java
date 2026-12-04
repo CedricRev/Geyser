@@ -31,6 +31,7 @@ import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
+import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.inventory.SlotType;
 import org.geysermc.geyser.item.hashing.DataComponentHashers;
 import org.geysermc.geyser.session.GeyserSession;
@@ -482,7 +483,8 @@ public final class ClickPlan {
         //   one left/right click action.
         // Java typically doesn't increment the state ID if you send a vanilla-accurate container click packet,
         // but it will increment the state ID with a vanilla client in at least the crafting table
-        if (inventory.getContainerType() == ContainerType.CRAFTING && CraftingInventoryTranslator.isCraftingGrid(action.slot)) {
+        if ((inventory.getContainerType() == ContainerType.CRAFTING && CraftingInventoryTranslator.isCraftingGrid(action.slot))
+            || (inventory instanceof PlayerInventory && action.slot >= 1 && action.slot <= 4)) {
             // 1.18.1 sends a second set slot update for any action in the crafting grid
             // And an additional packet if something is removed (Mojmap: CraftingContainer#removeItem)
             int stateIdIncrements;
