@@ -74,6 +74,7 @@ import org.geysermc.geyser.translator.inventory.chest.SingleChestInventoryTransl
 import org.geysermc.geyser.translator.inventory.furnace.BlastFurnaceInventoryTranslator;
 import org.geysermc.geyser.translator.inventory.furnace.FurnaceInventoryTranslator;
 import org.geysermc.geyser.translator.inventory.furnace.SmokerInventoryTranslator;
+import org.geysermc.geyser.util.CraftDebug;
 import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.geyser.util.ItemUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType;
@@ -280,6 +281,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                 response = rejectRequest(request);
             }
 
+            CraftDebug.log("response " + response.getResult() + " first=" + (request.getActions().length > 0 ? request.getActions()[0].getType() : "none") + " translator=" + getClass().getSimpleName());
             if (response.getResult() != ItemStackResponseStatus.OK) {
                 // Sync our copy of the inventory with Bedrock's to prevent desyncs
                 refresh = true;
@@ -757,6 +759,8 @@ public abstract class InventoryTranslator<Type extends Inventory> {
 
     public ItemStackResponse translateAutoCraftingRequest(GeyserSession session, Type inventory, ItemStackRequest request) {
         final int gridSize = getGridSize();
+        CraftDebug.log("auto-craft " + session.bedrockUsername() + " translator=" + getClass().getSimpleName() + " grid=" + gridSize
+            + " cursor=" + session.getPlayerInventory().getCursor() + " actions=" + CraftDebug.actions(request));
         if (gridSize == -1) {
             return rejectRequest(request);
         }
@@ -935,6 +939,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
         }
 
         inventory.setItem(0, GeyserItemStack.from(session, output), session);
+        CraftDebug.log("auto-craft plan " + plan);
         plan.execute(true);
         return acceptRequest(request, makeContainerEntries(session, inventory, plan.getAffectedSlots()));
     }
@@ -995,6 +1000,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
      *                   as bad (false).
      */
     protected static ItemStackResponse rejectRequest(ItemStackRequest request, boolean throwError) {
+        CraftDebug.log("reject error=" + throwError + " at " + CraftDebug.caller() + " actions=" + CraftDebug.actions(request));
         if (throwError && GeyserImpl.getInstance().config().debugMode()) {
             new Throwable("DEBUGGING: ItemStackRequest rejected " + request.toString()).printStackTrace();
         }

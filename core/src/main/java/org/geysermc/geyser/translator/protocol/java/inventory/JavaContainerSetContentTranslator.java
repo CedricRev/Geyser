@@ -33,6 +33,7 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.inventory.SmithingInventoryTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
+import org.geysermc.geyser.util.CraftDebug;
 import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundContainerSetContentPacket;
 
@@ -46,6 +47,8 @@ public class JavaContainerSetContentTranslator extends PacketTranslator<Clientbo
             return;
 
         Inventory inventory = holder.inventory();
+        CraftDebug.log("set-content " + session.bedrockUsername() + " container=" + packet.getContainerId() + " translator=" + holder.translator().getClass().getSimpleName()
+            + " state=" + packet.getStateId() + " cursor=" + packet.getCarriedItem());
 
         int inventorySize = inventory.getSize();
         for (int i = 0; i < packet.getItems().length; i++) {

@@ -40,6 +40,7 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.inventory.SmithingInventoryTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
+import org.geysermc.geyser.util.CraftDebug;
 import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.ItemStackSlotDisplay;
@@ -73,6 +74,10 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
             }
             // 1.19.0 behavior: the state ID will not be set due to exception
             return;
+        }
+
+        if (slot <= holder.translator().getGridSize()) {
+            CraftDebug.log("set-slot " + session.bedrockUsername() + " container=" + packet.getContainerId() + " slot=" + slot + " state=" + packet.getStateId() + " item=" + packet.getItem());
         }
 
         if (holder.translator() instanceof SmithingInventoryTranslator) {
@@ -154,6 +159,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
             }
 
             int newRecipeId = session.getLastRecipeNetId().incrementAndGet();
+            CraftDebug.log("grid recipe unknown to client, clearing and refilling grid for " + session.bedrockUsername() + " output=" + item);
 
             ItemData[] ingredients = new ItemData[height * width];
             //construct ingredient list and clear slots on client

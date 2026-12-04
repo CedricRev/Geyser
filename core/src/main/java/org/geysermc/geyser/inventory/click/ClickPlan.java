@@ -611,4 +611,9 @@ public final class ClickPlan {
             super("Too many inventory clicks this tick", null, false, false);
         }
     }
+
+    @Override
+    public String toString() {
+        return plan.toString();
+    }
 }
