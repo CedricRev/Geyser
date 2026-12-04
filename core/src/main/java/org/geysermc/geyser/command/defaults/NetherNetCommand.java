@@ -36,8 +36,8 @@ import org.geysermc.geyser.api.util.TriState;
 import org.geysermc.geyser.command.GeyserCommand;
 import org.geysermc.geyser.command.GeyserCommandSource;
 import org.geysermc.geyser.configuration.GeyserConfig;
+import org.geysermc.geyser.network.bedrock.nethernet.NetherNetConnectionStats;
 import org.geysermc.geyser.network.bedrock.nethernet.NetherNetServer;
-import org.geysermc.geyser.network.bedrock.nethernet.NetherNetStats;
 import org.geysermc.geyser.session.GeyserSession;
 import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.context.CommandContext;
@@ -47,14 +47,15 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.incendo.cloud.parser.standard.StringParser.greedyStringParser;
+import static org.incendo.cloud.parser.standard.StringParser.stringParser;
 
 public class NetherNetCommand extends GeyserCommand {
     private static final String ARGUMENTS = "arguments";
+    private static final String PLAYER = "player";
 
     private final GeyserImpl geyser;
 
@@ -75,7 +76,7 @@ public class NetherNetCommand extends GeyserCommand {
         manager.command(baseBuilder(manager).literal("advertised").handler(this::advertised));
         manager.command(baseBuilder(manager)
             .literal("stats")
-            .optional(ARGUMENTS, greedyStringParser())
+            .optional(PLAYER, stringParser())
             .handler(this::stats));
     }
 
@@ -194,65 +195,36 @@ public class NetherNetCommand extends GeyserCommand {
         }
     }
 
+    /**
+     * Show how the connection of each NetherNet player is doing: a line each, or everything for one player
+     */
     private void stats(CommandContext<GeyserCommandSource> context) {
         GeyserCommandSource source = context.sender();
         if (server(source) == null) {
             return;
         }
 
-        String player = context.<String>optional(ARGUMENTS).map(String::trim).orElse("");
-        boolean logIps = geyser.config().logPlayerIpAddresses();
-        boolean any = false;
+        String player = context.<String>optional(PLAYER).orElse(null);
+        boolean found = false;
         for (GeyserSession session : geyser.getSessionManager().getAllSessions()) {
+            String name = session.bedrockUsername();
+            if (player != null && !player.equalsIgnoreCase(name)) {
+                continue;
+            }
             if (!(session.getUpstream().getSession().getPeer().getChannel() instanceof NetherNetChannel channel)) {
                 continue;
             }
-            NetherNetStats stats = channel.attr(NetherNetStats.ATTRIBUTE).get();
-            String name = String.valueOf(session.bedrockUsername());
-            if (stats == null || (!player.isEmpty() && !name.equalsIgnoreCase(player))) {
+            NetherNetConnectionStats stats = NetherNetConnectionStats.of(channel);
+            if (stats == null) {
                 continue;
             }
-            any = true;
-            NetherNetStats.Snapshot snapshot = stats.snapshot(channel, logIps);
-            source.sendMessage(player.isEmpty() ? summary(name, snapshot) : name + ": " + GeyserImpl.GSON.toJson(snapshot));
+            found = true;
+            source.sendMessage(player == null ? stats.summary(name) : stats.details(name));
         }
 
-        if (!any) {
-            source.sendMessage(player.isEmpty() ? "No players are connected over NetherNet." : "No NetherNet player named " + player + ".");
+        if (!found) {
+            source.sendMessage(player == null ? "No players are connected over NetherNet." : player + " is not connected over NetherNet.");
         }
-    }
-
-    private static String timeoutsPerMinute(NetherNetStats.Snapshot snapshot) {
-        if (snapshot.dataTimeouts() < 0 || snapshot.ageSeconds() < 60) {
-            return "";
-        }
-        return String.format(Locale.ROOT, " (%.1f/min)", snapshot.dataTimeouts() * 60.0 / snapshot.ageSeconds());
-    }
-
-    static String summary(String name, NetherNetStats.Snapshot snapshot) {
-        return name + ": rtt " + snapshot.sctpRtt() + " ms (rto " + snapshot.sctpRto() + " ms)"
-            + " | game rtt " + snapshot.describeGameRoundTrip()
-            + " | out " + bytes(snapshot.bytesOutPerSecond()) + "/s, " + snapshot.messagesOutPerSecond() + " msg/s, "
-            + snapshot.packetsOutPerSecond() + " pkt/s | in " + bytes(snapshot.bytesInPerSecond()) + "/s"
-            + " | cwnd " + bytes(snapshot.congestionWindow()) + ", peer rwnd " + bytes(snapshot.peerReceiveWindow())
-            + " | queued " + bytes(snapshot.queuedBytes()) + ", unacked " + snapshot.unackedChunks() + " chunks"
-            + " | receive queue " + snapshot.receiveQueueChunks() + " chunks"
-            + " | timeouts " + snapshot.dataTimeouts() + timeoutsPerMinute(snapshot)
-            + " | " + (snapshot.writable() ? "writable" : "UNWRITABLE for " + snapshot.unwritableMillis() + " ms")
-            + " (" + snapshot.unwritableEvents() + "x)"
-            + " | " + String.format(Locale.ROOT, "%.1f pkt/msg, %.0f%% compressed size", snapshot.averageBatchSize(), snapshot.compressionRatio() * 100)
-            + (snapshot.topPacketTypes().isEmpty() ? "" : " | top " + String.join(", ", snapshot.topPacketTypes()))
-            + " | " + (snapshot.path() == null ? "no path" : snapshot.path());
-    }
-
-    private static String bytes(long bytes) {
-        if (bytes < 0) {
-            return "?";
-        }
-        if (bytes < 1024) {
-            return bytes + " B";
-        }
-        return String.format(Locale.ROOT, bytes < 1024 * 1024 ? "%.1f KiB" : "%.2f MiB", bytes / (bytes < 1024 * 1024 ? 1024.0 : 1024.0 * 1024));
     }
 
     static String builtinAdvertised(NetherNetServer.Advertised.Builtin builtin) {

@@ -32,10 +32,8 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.netty.channel.nethernet.AddressSource;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChannel;
 import org.cloudburstmc.netty.channel.nethernet.SourcedAddress;
-import org.cloudburstmc.netty.channel.nethernet.config.DefaultNetherChannelConfig;
 import org.cloudburstmc.protocol.bedrock.BedrockPeer;
 import org.cloudburstmc.protocol.bedrock.PacketDirection;
-import org.cloudburstmc.protocol.bedrock.netty.codec.batch.BedrockBatchEncoder;
 import org.cloudburstmc.protocol.bedrock.netty.codec.compression.CompressionCodec;
 import org.cloudburstmc.protocol.bedrock.netty.codec.compression.CompressionStrategy;
 import org.cloudburstmc.protocol.bedrock.netty.codec.compression.NoopCompression;
@@ -47,7 +45,6 @@ import org.geysermc.geyser.network.ConnectionRequests;
 import org.geysermc.geyser.network.GeyserServerInitializer;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.network.bedrock.nethernet.codec.NetherNetFrameCodec;
-import org.geysermc.geyser.network.bedrock.nethernet.codec.NetherNetPacketEncoder;
 import org.geysermc.geyser.network.bedrock.nethernet.signaling.provider.GameOutcomeReporter;
 
 /**
@@ -56,7 +53,6 @@ import org.geysermc.geyser.network.bedrock.nethernet.signaling.provider.GameOutc
 public class NetherNetChannelInitialiser extends GeyserServerInitializer {
     private static final CompressionStrategy NOOP_STRATEGY = new SimpleCompressionStrategy(new NoopCompression());
     private static final String CONNECTION_GATE = "geyser-connection-gate";
-    private static final boolean BATCHING = Boolean.parseBoolean(System.getProperty("Geyser.NetherNetBatching", "true"));
 
     private final @Nullable GameOutcomeReporter outcomes;
 
@@ -85,15 +81,6 @@ public class NetherNetChannelInitialiser extends GeyserServerInitializer {
         channel.pipeline()
                 .addLast(NetherNetFrameCodec.NAME, NetherNetFrameCodec.INSTANCE)
                 .addLast(CompressionCodec.NAME, new CompressionCodec(NOOP_STRATEGY, false));
-
-        if (channel.config() instanceof DefaultNetherChannelConfig config) {
-            NetherNetStats stats = new NetherNetStats();
-            config.setMetrics(stats);
-            channel.attr(NetherNetStats.ATTRIBUTE).set(stats);
-            channel.pipeline()
-                    .addAfter(NetherNetFrameCodec.NAME, NetherNetStatsHandler.NAME, new NetherNetStatsHandler(geyser, stats))
-                    .addAfter(CompressionCodec.NAME, NetherNetStatsHandler.BatchCounter.NAME, new NetherNetStatsHandler.BatchCounter(stats));
-        }
     }
 
     @Override
@@ -105,10 +92,6 @@ public class NetherNetChannelInitialiser extends GeyserServerInitializer {
     @Override
     protected void postInitChannel(Channel channel) throws Exception {
         super.postInitChannel(channel);
-
-        if (!BATCHING) {
-            channel.pipeline().replace(BedrockBatchEncoder.NAME, NetherNetPacketEncoder.NAME, NetherNetPacketEncoder.INSTANCE);
-        }
 
         if (outcomes != null) {
             channel.pipeline().addBefore(BedrockPeer.NAME, GameOutcomeReporter.HANDLER_NAME,

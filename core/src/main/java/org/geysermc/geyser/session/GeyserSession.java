@@ -57,9 +57,7 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NbtList;
 import org.cloudburstmc.nbt.NbtMap;
-import org.cloudburstmc.netty.channel.nethernet.NetherNetChannel;
-import org.cloudburstmc.netty.channel.raknet.RakChildChannel;
-import org.cloudburstmc.netty.handler.codec.raknet.common.RakSessionCodec;
+import org.cloudburstmc.netty.channel.TransportChannel;
 import org.cloudburstmc.protocol.bedrock.BedrockDisconnectReasons;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.data.Ability;
@@ -166,7 +164,6 @@ import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.gamerule.GameRuleHandler;
 import org.geysermc.geyser.level.physics.CollisionManager;
-import org.geysermc.geyser.network.bedrock.nethernet.NetherNetStats;
 import org.geysermc.geyser.network.java.LocalSession;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistries;
@@ -2751,18 +2748,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             return 0;
         }
 
-        Channel channel = getUpstream().getSession().getPeer().getChannel();
-        if (channel instanceof NetherNetChannel netherNetChannel) {
-            return (int) netherNetChannel.getPing();
-        }
-
-        // TODO fixme
-        if (!(channel instanceof RakChildChannel rakChannel)) {
+        if (!(getUpstream().getSession().getPeer().getChannel() instanceof TransportChannel channel)) {
             return 0;
         }
-
-        RakSessionCodec rakSessionCodec = rakChannel.rakPipeline().get(RakSessionCodec.class);
-        return (int) Math.floor(rakSessionCodec.getPing());
+        return (int) channel.getPing();
     }
 
     @Override
@@ -2803,16 +2792,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         NetworkStackLatencyPacket latencyPacket = new NetworkStackLatencyPacket();
         latencyPacket.setFromServer(true);
         latencyPacket.setTimestamp(timestamp);
-        Channel channel = getUpstream().getSession().getPeer().getChannel();
-        long sentNanos = System.nanoTime();
-        latencyPingCache.add(() -> {
-            NetherNetStats.recordGameRoundTrip(channel, System.nanoTime() - sentNanos);
-            if (ensureEventLoop) {
-                ensureInEventLoop(runnable);
-            } else {
-                runnable.run();
-            }
-        });
+        if (ensureEventLoop) {
+            latencyPingCache.add(() -> ensureInEventLoop(runnable));
+        } else {
+            latencyPingCache.add(runnable);
+        }
         sendUpstreamPacket(latencyPacket);
     }
 
