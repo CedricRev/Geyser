@@ -28,7 +28,12 @@ package org.geysermc.geyser.skin;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.protocol.bedrock.data.skin.AnimatedTextureType;
+import org.cloudburstmc.protocol.bedrock.data.skin.AnimationData;
+import org.cloudburstmc.protocol.bedrock.data.skin.AnimationExpressionType;
 import org.cloudburstmc.protocol.bedrock.data.skin.ImageData;
+import org.cloudburstmc.protocol.bedrock.data.skin.PersonaPieceData;
+import org.cloudburstmc.protocol.bedrock.data.skin.PersonaPieceTintData;
 import org.cloudburstmc.protocol.bedrock.data.skin.SerializedSkin;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerListPacket;
 import org.geysermc.geyser.GeyserImpl;
@@ -51,6 +56,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvablePro
 
 import java.awt.*;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -66,6 +72,8 @@ public class SkinManager {
      * The library's default limit for geometry read from a skin packet
      */
     private static final int MAX_GEOMETRY_SIZE = 512 * 1024;
+    private static final int MAX_LIVE_CAPE_SIZE = ImageData.SKIN_128_64_SIZE;
+    private static final int MAX_LIVE_ANIMATIONS = 8;
 
     private static final Map<ResolvableProfile, CompletableFuture<GameProfile>> requestedProfiles = new ConcurrentHashMap<>();
     private static final Cache<ResolvableProfile, GameProfile> RESOLVED_PROFILES_CACHE = CacheBuilder.newBuilder()
@@ -78,6 +86,17 @@ public class SkinManager {
      * Builds a Bedrock player list entry from our existing, cached Bedrock skin information
      */
     public static PlayerListPacket.Entry buildEntryFromCachedSkin(GeyserSession session, AvatarEntity playerEntity) {
+        SerializedSkin liveSkin = SkinProvider.getLiveBedrockSkin(playerEntity.uuid());
+        if (liveSkin != null) {
+            return PlayerListUtils.buildEntryManually(
+                    session,
+                    playerEntity.uuid(),
+                    playerEntity.getUsername(),
+                    playerEntity.geyserId(),
+                    liveSkin
+            );
+        }
+
         // First: see if we have the cached skin texture ID.
         GameProfileData data = GameProfileData.from(playerEntity);
         Skin skin = null;
@@ -130,6 +149,119 @@ public class SkinManager {
         );
 
         // Slight delay ensures skins are actually shown
+        session.scheduleInEventLoop(() -> {
+            PlayerListUtils.sendSkinUsingPlayerList(session, entry, entity, entity.isListed());
+        }, 100, TimeUnit.MILLISECONDS);
+    }
+
+    public static boolean isAllowedLiveSkin(@Nullable SerializedSkin skin) {
+        if (skin == null || !skin.isValid()) {
+            return false;
+        }
+        ImageData skinData = skin.getSkinData();
+        if (skinData == null || skinData.getImage().length > ImageData.SKIN_PERSONA_SIZE) {
+            return false;
+        }
+        ImageData capeData = skin.getCapeData();
+        if (capeData != null && capeData.getImage().length > MAX_LIVE_CAPE_SIZE) {
+            return false;
+        }
+        String geometryData = skin.getGeometryData();
+        if (geometryData != null && geometryData.length() > MAX_GEOMETRY_SIZE) {
+            return false;
+        }
+        List<AnimationData> animations = skin.getAnimations();
+        if (animations != null) {
+            if (animations.size() > MAX_LIVE_ANIMATIONS) {
+                return false;
+            }
+            for (AnimationData animation : animations) {
+                if (animation.getImage() != null && animation.getImage().getImage().length > ImageData.SKIN_PERSONA_SIZE) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    public static @Nullable SerializedSkin buildLiveSkin(BedrockClientData clientData) {
+        try {
+            List<AnimationData> animations = new ArrayList<>();
+            if (clientData.getAnimatedImageData() != null) {
+                for (BedrockClientData.AnimatedImage animation : clientData.getAnimatedImageData()) {
+                    animations.add(new AnimationData(
+                        ImageData.of(animation.getImageWidth(), animation.getImageHeight(), animation.getImage()),
+                        AnimatedTextureType.from(animation.getType()),
+                        animation.getFrames(),
+                        AnimationExpressionType.from(animation.getAnimationExpression())
+                    ));
+                }
+            }
+
+            List<PersonaPieceData> personaPieces = new ArrayList<>();
+            if (clientData.getPersonaPieces() != null) {
+                for (BedrockClientData.PersonaPiece piece : clientData.getPersonaPieces()) {
+                    personaPieces.add(new PersonaPieceData(piece.getPieceId(), piece.getPieceType(), piece.getPackId(), piece.isDefault(), piece.getProductId()));
+                }
+            }
+
+            List<PersonaPieceTintData> tintColors = new ArrayList<>();
+            if (clientData.getPieceTintColors() != null) {
+                for (BedrockClientData.PieceTintColor tint : clientData.getPieceTintColors()) {
+                    tintColors.add(new PersonaPieceTintData(tint.getPieceType(), tint.getColors() == null ? List.of() : tint.getColors()));
+                }
+            }
+
+            byte[] capeBytes = clientData.getCapeData();
+            ImageData capeData = capeBytes == null || capeBytes.length == 0
+                ? ImageData.EMPTY
+                : ImageData.of(clientData.getCapeImageWidth(), clientData.getCapeImageHeight(), capeBytes);
+
+            byte[] engineVersion = clientData.getGeometryDataEngineVersion();
+            String geometryDataEngineVersion = engineVersion == null || engineVersion.length == 0
+                ? clientData.getGameVersion()
+                : new String(engineVersion, StandardCharsets.UTF_8);
+
+            SerializedSkin skin = SerializedSkin.builder()
+                .skinId(clientData.getSkinId())
+                .playFabId(clientData.getPlayFabId() == null ? "" : clientData.getPlayFabId())
+                .skinResourcePatch(new String(clientData.getGeometryName(), StandardCharsets.UTF_8))
+                .skinData(ImageData.of(clientData.getSkinImageWidth(), clientData.getSkinImageHeight(), clientData.getSkinData()))
+                .animations(animations)
+                .capeData(capeData)
+                .geometryData(new String(clientData.getGeometryData(), StandardCharsets.UTF_8))
+                .geometryDataEngineVersion(geometryDataEngineVersion)
+                .animationData(clientData.getSkinAnimationData() == null ? "" : clientData.getSkinAnimationData())
+                .premium(clientData.isPremiumSkin())
+                .persona(clientData.isPersonaSkin())
+                .capeOnClassic(clientData.isCapeOnClassicSkin())
+                .primaryUser(true)
+                .capeId(clientData.getCapeId() == null ? "" : clientData.getCapeId())
+                .fullSkinId(clientData.getSkinId() + (clientData.getCapeId() == null ? "" : clientData.getCapeId()))
+                .armSize(clientData.getArmSize() == null ? "wide" : clientData.getArmSize())
+                .skinColor(clientData.getSkinColor() == null ? "#0" : clientData.getSkinColor())
+                .personaPieces(personaPieces)
+                .tintColors(tintColors)
+                .overridingPlayerAppearance(true)
+                .trusted(true)
+                .profileHash("")
+                .build();
+            return isAllowedLiveSkin(skin) ? skin : null;
+        } catch (Exception e) {
+            GeyserImpl.getInstance().getLogger().debug("Could not build the Bedrock skin of " + clientData.getUsername() + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    public static void sendLiveSkinPacket(GeyserSession session, AvatarEntity entity, SerializedSkin skin) {
+        PlayerListPacket.Entry entry = PlayerListUtils.buildEntryManually(
+            session,
+            entity.uuid(),
+            entity.getUsername(),
+            entity.geyserId(),
+            skin
+        );
+
         session.scheduleInEventLoop(() -> {
             PlayerListUtils.sendSkinUsingPlayerList(session, entry, entity, entity.isListed());
         }, 100, TimeUnit.MILLISECONDS);
@@ -216,7 +348,10 @@ public class SkinManager {
 
     public static void requestAndHandleSkinAndCape(AvatarEntity entity, GeyserSession session, Consumer<SkinProvider.SkinAndCape> skinAndCapeConsumer) {
         SkinProvider.requestSkinData(entity, session).whenCompleteAsync((skinData, throwable) -> {
-            if (skinData != null && skinData.geometry() != null) {
+            SerializedSkin liveSkin = SkinProvider.getLiveBedrockSkin(entity.uuid());
+            if (liveSkin != null) {
+                sendLiveSkinPacket(session, entity, liveSkin);
+            } else if (skinData != null && skinData.geometry() != null) {
                 sendSkinPacket(session, entity, skinData);
             }
 

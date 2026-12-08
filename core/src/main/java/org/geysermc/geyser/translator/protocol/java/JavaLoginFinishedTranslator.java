@@ -26,10 +26,12 @@
 package org.geysermc.geyser.translator.protocol.java;
 
 import net.kyori.adventure.key.Key;
+import org.cloudburstmc.protocol.bedrock.data.skin.SerializedSkin;
 import org.geysermc.geyser.api.network.AuthType;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.skin.SkinManager;
+import org.geysermc.geyser.skin.SkinProvider;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.geyser.util.PluginMessageUtils;
@@ -59,6 +61,10 @@ public class JavaLoginFinishedTranslator extends PacketTranslator<ClientboundLog
         // Check if they are not using a linked account
         if (remoteAuthType == AuthType.OFFLINE || playerEntity.uuid().getMostSignificantBits() == 0) {
             SkinManager.handleBedrockSkin(playerEntity, session.getClientData());
+            SerializedSkin liveSkin = SkinManager.buildLiveSkin(session.getClientData());
+            if (liveSkin != null) {
+                SkinProvider.storeLiveBedrockSkin(playerEntity.uuid(), liveSkin);
+            }
         }
 
         if (session.getGeyser().getSkinUploader() != null) {

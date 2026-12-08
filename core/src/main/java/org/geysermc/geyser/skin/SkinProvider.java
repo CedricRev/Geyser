@@ -96,6 +96,8 @@ public class SkinProvider {
 
     private static final Map<UUID, SkinGeometry> cachedGeometry = new ConcurrentHashMap<>();
 
+    private static final Map<UUID, SerializedSkin> LIVE_BEDROCK_SKINS = new ConcurrentHashMap<>();
+
     /**
      * Citizens NPCs use UUID version 2, while legitimate Minecraft players use version 4, and
      * offline mode players use version 3.
@@ -406,6 +408,15 @@ public class SkinProvider {
         CACHED_BEDROCK_SKINS.invalidate(playerID);
         CACHED_BEDROCK_CAPES.invalidate(playerID);
         cachedGeometry.remove(playerID);
+        LIVE_BEDROCK_SKINS.remove(playerID);
+    }
+
+    public static void storeLiveBedrockSkin(UUID playerID, SerializedSkin skin) {
+        LIVE_BEDROCK_SKINS.put(playerID, skin);
+    }
+
+    public static @Nullable SerializedSkin getLiveBedrockSkin(UUID playerID) {
+        return LIVE_BEDROCK_SKINS.get(playerID);
     }
 
     static void storeBedrockGeometry(UUID playerID, byte[] geometryName, byte[] geometryData) {
