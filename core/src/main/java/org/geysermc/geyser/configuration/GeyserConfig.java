@@ -439,6 +439,14 @@ public interface GeyserConfig {
         boolean disableBedrockScaffolding();
 
         @Comment("""
+            Bedrock players (gamertags) who get Bedrock's experimental offhand on 26.70 and newer.
+            Spaces, underscores and letter case are ignored. Leave empty to turn it off for everyone.
+            Players must rejoin after a change.""")
+        default List<String> offhandParityPlayers() {
+            return List.of();
+        }
+
+        @Comment("""
             Bedrock prevents building and displaying blocks above Y127 in the Nether.
             This config option works around that by changing the Nether dimension ID to the End ID.
             The main downside to this is that the entire Nether will have the same red fog rather than having different fog for each biome.""")
