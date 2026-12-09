@@ -2774,7 +2774,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         return (int) channel.getPing();
     }
 
-    @Override
     public boolean isOffhandParity() {
         if (offhandParity == null) {
             if (!GameProtocol.is26_70orHigher(protocolVersion()) || authData == null) {
@@ -2791,6 +2790,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         return name == null ? "" : name.replace(" ", "").replace("_", "").toLowerCase(java.util.Locale.ROOT);
     }
 
+    @Override
     public int protocolVersion() {
         return upstream.getProtocolVersion();
     }
