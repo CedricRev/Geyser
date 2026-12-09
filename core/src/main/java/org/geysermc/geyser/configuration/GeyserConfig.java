@@ -440,7 +440,7 @@ public interface GeyserConfig {
 
         @Comment("""
             Bedrock players (gamertags) who get Bedrock's experimental offhand on 26.70 and newer.
-            Spaces, underscores and letter case are ignored. Leave empty to turn it off for everyone.
+            Spaces, underscores and letter case are ignored. Use "*" for everyone, or leave empty to turn it off.
             Players must rejoin after a change.""")
         default List<String> offhandParityPlayers() {
             return List.of();

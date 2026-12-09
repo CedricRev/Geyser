@@ -2781,7 +2781,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             }
             String name = normalizeGamertag(authData.name());
             offhandParity = geyser.config().gameplay().offhandParityPlayers().stream()
-                .anyMatch(entry -> normalizeGamertag(entry).equals(name));
+                .anyMatch(entry -> "*".equals(entry.trim()) || normalizeGamertag(entry).equals(name));
         }
         return offhandParity;
     }
