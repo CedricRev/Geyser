@@ -54,6 +54,7 @@ import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.level.EffectType;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.scoreboard.Team;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
@@ -82,6 +83,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 @Getter
 @Setter
@@ -254,9 +256,24 @@ public class LivingEntity extends Entity implements Tickable {
         // until you switch item, therefore we ignore it. Resolve https://github.com/GeyserMC/Geyser/issues/6316
         // For charged projectiles items (like crossbows), Java is okay with the player continuing using a charged crossbow, but Bedrock is not.
 
-        setFlag(EntityFlag.USING_ITEM, isUsingItem && !isUsingShield && !isUsingEnderEye && !isChargedProjectilesItem);
-        // Override the blocking
-        setFlag(EntityFlag.BLOCKING, isUsingItem && isUsingShield);
+        boolean usingItemFlag = isUsingItem && !isUsingEnderEye && !isChargedProjectilesItem;
+        if (!session.isOffhandParity()) {
+            usingItemFlag &= !isUsingShield;
+        }
+
+        boolean blockingFlag = isUsingItem && isUsingShield;
+
+        if (getFlag(EntityFlag.BLOCKING) != blockingFlag) {
+            setFlag(EntityFlag.TRANSITION_BLOCKING, true);
+            setFlag(EntityFlag.BLOCKING, blockingFlag);
+            session.scheduleInEventLoop(() -> {
+                setFlag(EntityFlag.TRANSITION_BLOCKING, false);
+            }, 50, TimeUnit.MILLISECONDS);
+        } else {
+            setFlag(EntityFlag.BLOCKING, blockingFlag);
+        }
+
+        setFlag(EntityFlag.USING_ITEM, usingItemFlag);
 
         // Riptide spin attack
         setSpinAttack((xd & 0x04) == 0x04);
