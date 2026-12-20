@@ -76,6 +76,8 @@ import org.cloudburstmc.protocol.bedrock.data.command.CommandEnumData;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandPermission;
 import org.cloudburstmc.protocol.bedrock.data.command.SoftEnumUpdateType;
 import org.cloudburstmc.protocol.bedrock.data.definitions.DimensionDefinition;
+import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
+import org.cloudburstmc.protocol.bedrock.data.definitions.SimpleItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.CraftingRecipeData;
@@ -961,7 +963,13 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         syncEntityProperties();
 
         ItemComponentPacket componentPacket = new ItemComponentPacket();
-        componentPacket.getItems().addAll(itemMappings.getItemDefinitions().values());
+        if (isOffhandParity()) {
+            for (ItemDefinition definition : itemMappings.getItemDefinitions().values()) {
+                componentPacket.getItems().add(allowOffhand(definition));
+            }
+        } else {
+            componentPacket.getItems().addAll(itemMappings.getItemDefinitions().values());
+        }
         upstream.sendPacket(componentPacket);
 
         ChunkUtils.sendEmptyChunks(this, playerEntity.position().toInt(), 0, false);
@@ -1437,6 +1445,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
                     entity.tick();
                 }
             }
+
+            entityCache.correctDisplacedEntities();
 
             // Keep the spectator camera tracking its target
             EntitySpectateHelper.tick(this);
@@ -2784,6 +2794,25 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
                 .anyMatch(entry -> "*".equals(entry.trim()) || normalizeGamertag(entry).equals(name));
         }
         return offhandParity;
+    }
+
+    private static ItemDefinition allowOffhand(ItemDefinition definition) {
+        NbtMap data = definition.getComponentData();
+        if (data == null) {
+            return definition;
+        }
+        NbtMap components = data.getCompound("components", null);
+        if (components == null) {
+            return definition;
+        }
+        NbtMap properties = components.getCompound("item_properties", null);
+        if (properties == null || properties.getBoolean("allow_off_hand", false)) {
+            return definition;
+        }
+        NbtMap newProperties = properties.toBuilder().putBoolean("allow_off_hand", true).build();
+        NbtMap newComponents = components.toBuilder().putCompound("item_properties", newProperties).build();
+        NbtMap newData = data.toBuilder().putCompound("components", newComponents).build();
+        return new SimpleItemDefinition(definition.getIdentifier(), definition.getRuntimeId(), definition.getVersion(), definition.isComponentBased(), newData);
     }
 
     private static String normalizeGamertag(String name) {

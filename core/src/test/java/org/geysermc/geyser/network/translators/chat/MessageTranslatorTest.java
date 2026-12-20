@@ -25,10 +25,12 @@
 
 package org.geysermc.geyser.network.translators.chat;
 
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.object.ObjectContents;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -131,6 +133,10 @@ public class MessageTranslatorTest {
         messages.put(Component.text("§r§eGame Selector"), "§r§eGame Selector");
         // Duplicate/redundant reset removal
         messages.put(Component.text("§r§r§d[Test]§r"), "§r§d[Test]");
+        // Object contents such as atlas sprites cannot be rendered on Bedrock; keep their text instead of the
+        // "[sprite@atlas]" placeholder the default flattener produces
+        messages.put(Component.object(ObjectContents.sprite(Key.key("minecraft:items"), Key.key("minecraft:item/barrier")))
+            .append(Component.text(" Hello world")), "§r Hello world");
 
         MessageTranslator.init();
     }
@@ -142,6 +148,20 @@ public class MessageTranslatorTest {
             String bedrockMessage = MessageTranslator.convertMessage(entry.getKey(), "en_US");
             Assertions.assertEquals(entry.getValue(), bedrockMessage, "Translation of messages is incorrect");
         }
+    }
+
+    @Test
+    public void convertNoColorMessageEndsStyles() {
+        Component boldTitle = Component.text("Title", NamedTextColor.RED, TextDecoration.BOLD);
+        Assertions.assertEquals("§lTitle§r\nbody", MessageTranslator.convertNoColorMessage(
+            Component.text().append(boldTitle, Component.text("\nbody", NamedTextColor.RED)).build(), "en_US"));
+        Assertions.assertEquals("§lTitle§r\nbody", MessageTranslator.convertNoColorMessage(
+            Component.text().append(boldTitle.color(TextColor.color(0x123456)), Component.text("\nbody", TextColor.color(0x123456))).build(), "en_US"));
+        Assertions.assertEquals("§r§aGreen §r§fWhite", MessageTranslator.convertNoColorMessage(Component.text("§aGreen §fWhite"), "en_US"));
+        Assertions.assertEquals("plain", MessageTranslator.convertNoColorMessage(Component.text("plain"), "en_US"));
+        Assertions.assertEquals("§lTitle §r§cRed", MessageTranslator.convertNoColorMessage(Component.text("§lTitle §cRed"), "en_US"));
+        TextColor hex = TextColor.color(0x123456);
+        Assertions.assertEquals("5", MessageTranslator.convertNoColorMessage(Component.translatable("%s", hex).arguments(Component.text("5", hex)), "en_US"));
     }
 
     @Test
