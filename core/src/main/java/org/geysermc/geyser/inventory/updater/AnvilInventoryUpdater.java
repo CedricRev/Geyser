@@ -162,6 +162,10 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
             return;
         }
 
+        if (slot == 0 && anvilContainer.getMaterial().isEmpty()) {
+            itemData = capRenameCost(itemData);
+        }
+
         anvilContainer.setLastTargetSlot(slot);
 
         InventorySlotPacket slotPacket = new InventorySlotPacket();
@@ -169,6 +173,18 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
         slotPacket.setSlot(translator.javaSlotToBedrock(slot));
         slotPacket.setItem(itemData);
         session.sendUpstreamPacket(slotPacket);
+    }
+
+    private ItemData capRenameCost(ItemData itemData) {
+        if (itemData.isNull() || itemData.getTag() == null) {
+            return itemData;
+        }
+        if (itemData.getTag().getInt("RepairCost", 0) < MAX_LEVEL_COST - 1) {
+            return itemData;
+        }
+        NbtMapBuilder tagBuilder = itemData.getTag().toBuilder();
+        tagBuilder.put("RepairCost", MAX_LEVEL_COST - 2);
+        return itemData.toBuilder().tag(tagBuilder.build()).build();
     }
 
     private ItemData hijackRepairCost(GeyserSession session, AnvilContainer anvilContainer, ItemData itemData) {
