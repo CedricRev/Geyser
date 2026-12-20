@@ -276,8 +276,11 @@ public class ArmorStandEntity extends LivingEntity {
             return InteractiveTag.NONE;
         }
         GeyserItemStack itemStack = session.getPlayerInventory().getItemInHand(hand);
-        if (itemStack.isEmpty() || itemStack.is(Items.NAME_TAG)) {
+        if (itemStack.is(Items.NAME_TAG)) {
             return InteractiveTag.NONE;
+        }
+        if (itemStack.isEmpty()) {
+            return hasAnyEquipment() ? InteractiveTag.ARMORSTAND_EQUIP : InteractiveTag.NONE;
         }
         Equippable equippable = itemStack.getComponent(DataComponentTypes.EQUIPPABLE);
         EquipmentSlot slot = equippable != null && canUseSlot(equippable.slot()) ? equippable.slot() : EquipmentSlot.MAIN_HAND;
