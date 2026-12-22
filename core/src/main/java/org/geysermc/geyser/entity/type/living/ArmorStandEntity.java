@@ -54,6 +54,9 @@ import java.util.Optional;
 
 public class ArmorStandEntity extends LivingEntity {
 
+    private static final float HELMET_VISIBLE_HEIGHT = 1.4f;
+    private static final float HELMET_CLICK_HEIGHT = 1.95f;
+
     // These are used to store the state of the armour stand for use when handling invisibility
     @Getter
     private boolean isMarker = false;
@@ -270,6 +273,16 @@ public class ArmorStandEntity extends LivingEntity {
         }
     }
 
+    public float adjustClickHeight(float clickHeight) {
+        if (getItemInSlot(EquipmentSlot.HELMET).isEmpty() || !session.getPlayerInventory().getItemInHand().isEmpty()) {
+            return clickHeight;
+        }
+        if (clickHeight / getScale() >= HELMET_VISIBLE_HEIGHT || !hasEquipmentBesidesHelmet()) {
+            return HELMET_CLICK_HEIGHT * getScale();
+        }
+        return clickHeight;
+    }
+
     @Override
     protected InteractiveTag testInteraction(Hand hand) {
         if (isMarker || !primaryEntity || session.getGameMode() == GameMode.SPECTATOR) {
@@ -419,7 +432,11 @@ public class ArmorStandEntity extends LivingEntity {
     }
 
     private boolean hasAnyEquipment() {
-        return (!getItemInSlot(EquipmentSlot.HELMET).isEmpty() || !getItemInSlot(EquipmentSlot.CHESTPLATE).isEmpty()
+        return !getItemInSlot(EquipmentSlot.HELMET).isEmpty() || hasEquipmentBesidesHelmet();
+    }
+
+    private boolean hasEquipmentBesidesHelmet() {
+        return (!getItemInSlot(EquipmentSlot.CHESTPLATE).isEmpty()
             || !getItemInSlot(EquipmentSlot.LEGGINGS).isEmpty() || !getItemInSlot(EquipmentSlot.BOOTS).isEmpty()
             || !getMainHandItem().isEmpty() || !getOffHandItem().isEmpty());
     }

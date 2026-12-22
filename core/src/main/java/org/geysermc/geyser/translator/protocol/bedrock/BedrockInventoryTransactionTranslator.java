@@ -49,6 +49,7 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
+import org.geysermc.geyser.entity.type.living.ArmorStandEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
@@ -628,6 +629,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         }
 
         Vector3f clickPosition = packet.getClickPosition().sub(entity.bedrockPosition());
+        if (entity instanceof ArmorStandEntity armorStand) {
+            clickPosition = Vector3f.from(clickPosition.getX(), armorStand.adjustClickHeight(clickPosition.getY()), clickPosition.getZ());
+        }
         boolean isSpectator = session.getGameMode() == GameMode.SPECTATOR;
         for (Hand hand : EntityUtils.HANDS) {
             session.sendDownstreamGamePacket(new ServerboundInteractPacket(entity.getEntityId(),
