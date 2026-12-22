@@ -585,7 +585,11 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
                 //https://wiki.vg/Protocol#Interact_Entity
                 switch (packet.getActionType()) {
-                    case 0 -> processEntityInteraction(session, packet, entity); // Interact
+                    case 0 -> { // Interact
+                        if (handOf(session, packet) == HandSlot.MAINHAND) {
+                            processEntityInteraction(session, packet, entity);
+                        }
+                    }
                     case 1 -> { // Attack
                         if (session.isHandsBusy()) {
                             // See Minecraft#startAttack and LocalPlayer#isHandsBusy
