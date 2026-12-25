@@ -251,7 +251,7 @@ class ItemFrameTeleportTest {
         void move(int route, Vector3f target) {
             if (route == 2) {
                 new JavaEntityPositionSyncTranslator().translate(session, new ClientboundEntityPositionSyncPacket(
-                    JAVA_ID, false, target.toDouble(), null, 30, 10, true));
+                    JAVA_ID, false, target.toDouble(), null, false, 30, 10, 30, true));
             } else {
                 boolean relative = route == 1;
                 new JavaTeleportEntityTranslator().translate(session, new ClientboundTeleportEntityPacket(
