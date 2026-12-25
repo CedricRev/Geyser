@@ -353,6 +353,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             text.setAttachedToEntityId(geyserId);
         }
         // Bedrock can only billboard on both axes, which is closer to Java's VERTICAL than a fixed rotation
+        // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#L104
         text.setUseRotation(followsEntityRotation());
         // Java's view range is a multiplier of 64 blocks, Bedrock wants the distance itself
         text.setMaximumRenderDistance(getViewDistance() < 0 ? 0 : getViewDistance() * 64);
@@ -377,7 +378,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
      * Java turns FIXED text by the entity's yaw and pitch, and HORIZONTAL text by its yaw and the camera's pitch.
      * Bedrock can't follow the camera on one axis only, so HORIZONTAL is sent as upright text turned by the yaw.
      *
-     * @see <a href="https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#calculateOrientation(net.minecraft.world.entity.Display$RenderState,net.minecraft.client.renderer.entity.state.DisplayEntityRenderState,org.joml.Quaternionf)">DisplayRenderer#calculateOrientation</a>
+     * @see <a href="https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#L102-103">DisplayRenderer#calculateOrientation</a>
      */
     private boolean followsEntityRotation() {
         return getBillboard() == Billboard.FIXED || getBillboard() == Billboard.HORIZONTAL;
@@ -392,7 +393,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             .mul(Matrix4f.createRotation(getRightRotation()));
 
         // Only FIXED text follows the entity's pitch on Java, and Bedrock keeps billboarded text upright
-        // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#calculateOrientation(net.minecraft.world.entity.Display$RenderState,net.minecraft.client.renderer.entity.state.DisplayEntityRenderState,org.joml.Quaternionf)
+        // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#L101-108
         float pitch = getBillboard() == Billboard.FIXED ? getPitch() : 0;
         Matrix4f orientation = Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(-getYaw(), Vector3f.UNIT_Y))
             .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(pitch, Vector3f.UNIT_X)));
@@ -453,7 +454,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         translation = translation.down(BEDROCK_EXTRA_LINE_OFFSET * (lines - 1));
 
         // Java turns the translation with the text, which Bedrock can only follow when the text follows the entity's rotation
-        // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#submit(net.minecraft.client.renderer.entity.state.DisplayEntityRenderState,com.mojang.blaze3d.vertex.PoseStack,net.minecraft.client.renderer.SubmitNodeCollector,net.minecraft.client.renderer.state.level.CameraRenderState)
+        // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#L92-94
         Vector3f baseTranslation = getBaseTranslation();
         if (followsEntityRotation()) {
             Vector4f turned = orientation.transform(baseTranslation.getX(), baseTranslation.getY(), baseTranslation.getZ(), 0);
