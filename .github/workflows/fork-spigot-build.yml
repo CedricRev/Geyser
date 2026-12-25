@@ -25,13 +25,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build Geyser-Spigot
-        run: ./gradlew :spigot:build -x test
+        run: ./gradlew :core:test
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
-      - name: Upload Geyser-Spigot
+      - name: Upload test report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Geyser-Spigot-build-${{ github.run_number }}
-          path: bootstrap/spigot/build/libs/Geyser-Spigot.jar
-          if-no-files-found: error
+          name: test-report
+          path: core/build/test-results/test/
