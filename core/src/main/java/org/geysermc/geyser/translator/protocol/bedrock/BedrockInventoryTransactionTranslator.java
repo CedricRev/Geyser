@@ -380,7 +380,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
                         if (packet.getItemInHand() != null) {
                             // Java uses these items with a ray of its own, so aim it at the point the client clicked
-                            Vector2f aim = rotationTowards(playerPosition, packetBlockPosition, cursorX, cursorY, cursorZ);
+                            Vector2f aim = session.getPlayerEntity().getVehicle() != null
+                                ? session.getPlayerEntity().getBedrockInteractRotation()
+                                : rotationTowards(playerPosition, packetBlockPosition, cursorX, cursorY, cursorZ);
                             ItemDefinition definition = packet.getItemInHand().getDefinition();
                             // Otherwise boats will not be able to be placed in survival and buckets, lily pads, frogspawn, and glass bottles won't work on mobile
                             if (item instanceof BoatItem || item == Items.LILY_PAD || item == Items.FROGSPAWN) {

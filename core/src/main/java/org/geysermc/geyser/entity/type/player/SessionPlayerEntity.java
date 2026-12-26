@@ -129,6 +129,9 @@ public class SessionPlayerEntity extends PlayerEntity {
     @Getter @Setter
     private Vector3f lastTickEndVelocity = Vector3f.ZERO;
 
+    @Getter @Setter
+    private Vector2f bedrockInteractRotation = Vector2f.ZERO;
+
     @Getter
     private Hand usedItemHand = Hand.MAIN_HAND;
 
