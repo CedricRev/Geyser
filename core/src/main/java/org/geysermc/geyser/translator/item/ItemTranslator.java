@@ -75,6 +75,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantm
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectDetails;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectInstance;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.PotionContents;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.TooltipDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.WrittenBookContent;
 
 import java.text.DecimalFormat;
@@ -224,6 +225,7 @@ public final class ItemTranslator {
     }
 
     public static ItemData.@NonNull Builder translateToBedrock(GeyserSession session, Item javaItem, ItemMapping bedrockItem, int count, @Nullable DataComponents customComponents) {
+        customComponents = withoutDefaultTooltipDisplay(customComponents);
         BedrockItemBuilder nbtBuilder = new BedrockItemBuilder();
 
         // Populates default components that aren't sent over the network
@@ -310,6 +312,19 @@ public final class ItemTranslator {
         }
 
         return builder;
+    }
+
+    private static @Nullable DataComponents withoutDefaultTooltipDisplay(@Nullable DataComponents components) {
+        if (components == null) {
+            return null;
+        }
+        TooltipDisplay display = components.get(DataComponentTypes.TOOLTIP_DISPLAY);
+        if (display == null || display.splitLines() || display.hideTooltip() || !display.hiddenComponents().isEmpty()) {
+            return components;
+        }
+        DataComponents copy = components.clone();
+        copy.getDataComponents().remove(DataComponentTypes.TOOLTIP_DISPLAY);
+        return copy.getDataComponents().isEmpty() ? null : copy;
     }
 
     /**
