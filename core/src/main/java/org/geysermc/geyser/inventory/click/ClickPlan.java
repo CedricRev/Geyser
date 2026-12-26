@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,7 +29,6 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
-import it.unimi.dsi.fastutil.ints.IntSets;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.PlayerInventory;
@@ -70,7 +69,6 @@ public final class ClickPlan {
     private Int2ObjectMap<HashedStack> changedHashedItems;
     private GeyserItemStack simulatedCursor;
     private int desiredBundleSlot;
-    private IntSet reportedSlots = IntSets.EMPTY_SET;
     private boolean executionBegan;
 
     private final GeyserSession session;
@@ -166,12 +164,6 @@ public final class ClickPlan {
                 simulateAction(action);
             }
 
-            if (planIter.previousIndex() == 0) {
-                for (int slot : reportedSlots) {
-                    onSlotItemChange(slot, getItem(slot));
-                }
-            }
-
             ServerboundContainerClickPacket clickPacket = new ServerboundContainerClickPacket(
                 inventory.getJavaId(),
                 stateId,
@@ -236,14 +228,6 @@ public final class ClickPlan {
 
     public GeyserItemStack getItem(int slot) {
         return simulatedItems.computeIfAbsent(slot, k -> inventory.getItem(slot).copy());
-    }
-
-    /**
-     * Reports the contents of these slots with the first click, for slots we changed without a click. The server then
-     * corrects any of them that don't match its own.
-     */
-    public void reportSlots(IntSet slots) {
-        this.reportedSlots = slots;
     }
 
     public void setDesiredBundleSlot(int desiredBundleSlot) {

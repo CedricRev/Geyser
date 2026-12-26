@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -81,7 +81,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.EmptySlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.SlotDisplay;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.ServerboundPlaceRecipePacket;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -765,23 +764,22 @@ public abstract class InventoryTranslator<Type extends Inventory> {
         }
         int gridDimensions = gridSize == 4 ? 2 : 3;
 
-        GeyserRecipe<?> recipe = null;
         List<SlotDisplay> ingredients = Collections.emptyList();
+        SlotDisplay output = null;
         int recipeWidth = 0;
         int ingRemaining = 0;
         int ingredientIndex = -1;
 
         Int2IntMap consumedSlots = new Int2IntOpenHashMap();
         int prioritySlot = -1;
+        int tempSlot;
 
+        int resultSize;
         int timesCrafted = 0;
         Int2ObjectMap<Int2IntMap> ingredientMap = new Int2ObjectOpenHashMap<>();
         CraftState craftState = CraftState.START;
 
-        // Fills the crafting grid the way Bedrock predicted from its CONSUME actions. For recipes with a Java recipe ID
-        // this is only applied locally, so our response matches Bedrock's prediction; for recipes Geyser created
-        // itself, the clicks are sent to the server.
-        ClickPlan fillPlan = new ClickPlan(session, this, inventory);
+        ClickPlan plan = new ClickPlan(session, this, inventory);
         requestLoop:
         for (ItemStackRequestAction action : request.getActions()) {
             switch (action.getType()) {
@@ -794,11 +792,11 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                     craftState = CraftState.RECIPE_ID;
 
                     int recipeId = autoCraftAction.getRecipeNetworkId();
-                    recipe = session.getCraftingRecipes().get(recipeId);
+                    GeyserRecipe recipe = session.getCraftingRecipes().get(recipeId);
                     if (recipe == null) {
                         return rejectRequest(request);
                     }
-                    if (!fillPlan.getCursor().isEmpty()) {
+                    if (!plan.getCursor().isEmpty()) {
                         return rejectRequest(request);
                     }
                     //reject if crafting grid is not clear
@@ -812,6 +810,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                         GeyserShapedRecipe shapedRecipe = (GeyserShapedRecipe) recipe;
                         ingredients = shapedRecipe.ingredients();
                         recipeWidth = shapedRecipe.width();
+                        output = shapedRecipe.result();
                         if (recipeWidth > gridDimensions || shapedRecipe.height() > gridDimensions) {
                             return rejectRequest(request);
                         }
@@ -819,6 +818,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                         GeyserShapelessRecipe shapelessRecipe = (GeyserShapelessRecipe) recipe;
                         ingredients = shapelessRecipe.ingredients();
                         recipeWidth = gridDimensions;
+                        output = shapelessRecipe.result();
                         if (ingredients.size() > gridSize) {
                             return rejectRequest(request);
                         }
@@ -835,7 +835,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                     if (deprecatedCraftAction.getResultItems().length != 1) {
                         return rejectRequest(request);
                     }
-                    int resultSize = deprecatedCraftAction.getResultItems()[0].getCount();
+                    resultSize = deprecatedCraftAction.getResultItems()[0].getCount();
                     timesCrafted = deprecatedCraftAction.getTimesCrafted();
                     if (resultSize <= 0 || timesCrafted <= 0) {
                         return rejectRequest(request);
@@ -867,7 +867,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
 
                     int gridSlot = 1 + ingredientIndex + ((ingredientIndex / recipeWidth) * (gridDimensions - recipeWidth));
                     Int2IntMap sources = ingredientMap.computeIfAbsent(gridSlot, k -> new Int2IntOpenHashMap());
-                    sources.merge(javaSlot, consumeAction.getCount(), Integer::sum);
+                    sources.put(javaSlot, consumeAction.getCount());
                     break;
                 }
                 case TAKE:
@@ -885,15 +885,18 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                         return rejectRequest(request);
                     }
 
-                    // If the result goes into a slot this craft empties, take ingredients from that slot first
-                    if (isCursor(transferAction.getDestination())) {
-                        break requestLoop;
-                    } else {
-                        int javaSlot = bedrockSlotToJava(transferAction.getDestination());
-                        if (inventory.getItem(javaSlot).getAmount() == consumedSlots.get(javaSlot)) {
-                            prioritySlot = javaSlot;
-                            break requestLoop;
+                    int javaSlot = bedrockSlotToJava(transferAction.getDestination());
+                    if (isCursor(transferAction.getDestination())) { //TODO
+                        if (timesCrafted > 1) {
+                            tempSlot = findTempSlot(plan, GeyserItemStack.from(session, output), true);
+                            if (tempSlot == -1) {
+                                return rejectRequest(request);
+                            }
                         }
+                        break requestLoop;
+                    } else if (inventory.getItem(javaSlot).getAmount() == consumedSlots.get(javaSlot)) {
+                        prioritySlot = bedrockSlotToJava(transferAction.getDestination());
+                        break requestLoop;
                     }
                     break;
                 }
@@ -902,66 +905,40 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             }
         }
 
-        if (recipe == null || timesCrafted <= 0) {
-            return rejectRequest(request);
-        }
+        final int maxLoops = Math.min(64, timesCrafted);
+        for (int loops = 0; loops < maxLoops; loops++) {
+            boolean done = true;
+            for (Int2ObjectMap.Entry<Int2IntMap> entry : ingredientMap.int2ObjectEntrySet()) {
+                Int2IntMap sources = entry.getValue();
+                if (sources.isEmpty())
+                    continue;
 
-        for (Int2ObjectMap.Entry<Int2IntMap> entry : ingredientMap.int2ObjectEntrySet()) {
-            Int2IntMap sources = entry.getValue();
-            if (sources.isEmpty()) {
-                continue;
-            }
-            int gridSlot = entry.getIntKey();
-            // An ingredient can be pulled from more than one stack; move all of them, starting with Bedrock's preferred slot
-            if (sources.containsKey(prioritySlot)) {
-                transferSlot(fillPlan, prioritySlot, gridSlot, sources.get(prioritySlot));
-            }
-            for (Int2IntMap.Entry source : sources.int2IntEntrySet()) {
-                if (source.getIntKey() != prioritySlot) {
-                    transferSlot(fillPlan, source.getIntKey(), gridSlot, source.getIntValue());
+                done = false;
+                int gridSlot = entry.getIntKey();
+                if (!plan.getItem(gridSlot).isEmpty())
+                    continue;
+
+                int sourceSlot;
+                if (loops == 0 && sources.containsKey(prioritySlot)) {
+                    sourceSlot = prioritySlot;
+                } else {
+                    sourceSlot = sources.keySet().iterator().nextInt();
                 }
+                int transferAmount = sources.remove(sourceSlot);
+                transferSlot(plan, sourceSlot, gridSlot, transferAmount);
+            }
+
+            if (!done) {
+                //TODO: sometimes the server does not agree on this slot?
+                plan.add(Click.LEFT_SHIFT, 0, true);
+            } else {
+                break;
             }
         }
 
-        if (recipe.hasJavaId()) {
-            // Apply the predicted fill to our copy of the inventory without sending any clicks. The server fills the
-            // grid itself from the packet below and may choose different source slots; the click below reports our
-            // fill, so the server corrects any slot it filled differently.
-            for (int slot : fillPlan.getAffectedSlots()) {
-                inventory.setItem(slot, fillPlan.getItem(slot), session);
-            }
-            session.getPlayerInventory().setCursor(fillPlan.getCursor(), session);
-
-            // The same packet a Java client sends when clicking a recipe in its recipe book; useMaxItems is what a
-            // shift-click on the recipe sends.
-            session.sendDownstreamGamePacket(new ServerboundPlaceRecipePacket(inventory.getJavaId(), recipe.id(), timesCrafted > 1));
-            // In a crafting table, Java bumps the state ID once for every placement it handles
-            // (CraftingMenu#slotChangedCraftingGrid as of 26.4.1). If the server drops the placement (e.g. Paper's packet
-            // limiter), the click below doesn't match and the server resends the whole menu. It always does in the
-            // inventory's 2x2 grid, where Java bumps the ID for every grid slot it touches (InventoryMenu#slotsChanged).
-            inventory.incrementStateId(1);
-        } else {
-            // Recipes Geyser created itself (e.g. dynamic recipes like firework rockets) have no Java recipe ID and
-            // aren't in the Java recipe book, so a Java player fills the grid by hand. Send the fill as clicks instead.
-            fillPlan.execute(false);
-        }
-
-        // Shift-click the result, as a player does after filling the grid
-
-        inventory.setItem(0, GeyserItemStack.from(session, recipe.result()), session);
-        ClickPlan collectPlan = new ClickPlan(session, this, inventory);
-        collectPlan.add(Click.LEFT_SHIFT, 0, true);
-        if (recipe.hasJavaId()) {
-            collectPlan.reportSlots(fillPlan.getAffectedSlots());
-        }
-        collectPlan.execute(true);
-        // Like a Java client after shift-clicking the result (CraftingMenu#quickMoveStack as of 26.4.1), don't keep our
-        // predicted result. The server sends the slot whenever the grid changes.
-        inventory.setItem(0, GeyserItemStack.EMPTY, session);
-
-        IntSet affectedSlots = new IntOpenHashSet(fillPlan.getAffectedSlots());
-        affectedSlots.addAll(collectPlan.getAffectedSlots());
-        return acceptRequest(request, makeContainerEntries(session, inventory, affectedSlots));
+        inventory.setItem(0, GeyserItemStack.from(session, output), session);
+        plan.execute(true);
+        return acceptRequest(request, makeContainerEntries(session, inventory, plan.getAffectedSlots()));
     }
 
     /**
