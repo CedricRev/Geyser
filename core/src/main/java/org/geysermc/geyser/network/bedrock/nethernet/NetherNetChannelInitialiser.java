@@ -105,7 +105,8 @@ public class NetherNetChannelInitialiser extends GeyserServerInitializer {
         public void channelActive(ChannelHandlerContext ctx) {
             ctx.pipeline().remove(this);
             if (ctx.channel() instanceof NetherNetChannel netherNet) {
-                SourcedAddress peer = netherNet.reportedAddress();
+                SourcedAddress behindRelay = NetherNetPeer.playerBehindRelay(netherNet);
+                SourcedAddress peer = behindRelay != null ? behindRelay : netherNet.reportedAddress();
                 logSignaled(netherNet.signaledAddress(), peer);
                 if (!ConnectionRequests.accept(geyser, peer.address(), peer.via(), peer.source().name())) {
                     ctx.close();

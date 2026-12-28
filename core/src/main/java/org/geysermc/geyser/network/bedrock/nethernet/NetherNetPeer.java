@@ -26,10 +26,14 @@
 package org.geysermc.geyser.network.bedrock.nethernet;
 
 import io.netty.channel.Channel;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.netty.channel.nethernet.NetherNetChannel;
+import org.cloudburstmc.netty.channel.nethernet.SourcedAddress;
 import org.cloudburstmc.protocol.bedrock.BedrockSessionFactory;
 import org.geysermc.geyser.network.bedrock.GeyserBedrockPeer;
 
 import javax.crypto.SecretKey;
+import java.net.SocketAddress;
 
 public class NetherNetPeer extends GeyserBedrockPeer {
     /**
@@ -37,8 +41,31 @@ public class NetherNetPeer extends GeyserBedrockPeer {
      */
     private static final int EQUIVALENT_RAK_VERSION = 11;
 
+    private volatile boolean proxied;
+
     public NetherNetPeer(Channel channel, BedrockSessionFactory sessionFactory) {
         super(channel, sessionFactory);
+    }
+
+    @Override
+    public SocketAddress getRealAddress() {
+        if (!proxied && getChannel() instanceof NetherNetChannel netherNet) {
+            SourcedAddress player = playerBehindRelay(netherNet);
+            if (player != null) {
+                return player.address();
+            }
+        }
+        return super.getRealAddress();
+    }
+
+    @Override
+    public void setProxiedAddress(SocketAddress proxiedAddress) {
+        this.proxied = proxiedAddress != null;
+        super.setProxiedAddress(proxiedAddress);
+    }
+
+    static @Nullable SourcedAddress playerBehindRelay(NetherNetChannel channel) {
+        return PlayerAddresses.insteadOfRelay(channel.signaledAddress(), channel.reportedAddress(), channel::selectedPath);
     }
 
     @Override
