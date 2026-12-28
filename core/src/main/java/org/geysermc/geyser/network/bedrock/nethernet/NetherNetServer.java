@@ -390,7 +390,8 @@ public final class NetherNetServer implements EventRegistrar {
 
             ServerBootstrap b = new ServerBootstrap();
             b.group(inbuiltEventLoopGroup)
-                    .channelFactory(NetherNetChannelFactory.server(signaling))
+                    .channelFactory(NetherNetChannelFactory.server(
+                        new RelayedOfferSignaling(signaling, signaling::advertisedAddresses)))
                     .option(NetherChannelOption.NETHER_SERVER_PROXY_PROTOCOL,
                             TrustedProxies.parse(geyser.config().advanced().bedrock().webrtcProxyProtocolRelays()))
                     .option(NetherChannelOption.NETHER_SERVER_PREFER_PROXIED_ADDRESS, advanced.preferSignalingProxyAddress())
