@@ -698,7 +698,8 @@ public class MessageTranslator {
         textPacket.setPlatformChatId("");
         textPacket.setSourceName("");
 
-        if (senderUuid == null) {
+        boolean showAllPlayerChat = session.getGeyser().config().gameplay().showAllPlayerChat();
+        if (showAllPlayerChat || senderUuid == null) {
             textPacket.setXuid(session.getAuthData().xuid());
         } else {
             String xuid = "";
@@ -712,7 +713,7 @@ public class MessageTranslator {
             }
             textPacket.setXuid(xuid);
         }
-        textPacket.setType(TextPacket.Type.CHAT);
+        textPacket.setType(showAllPlayerChat ? TextPacket.Type.SYSTEM : TextPacket.Type.CHAT);
 
         textPacket.setNeedsTranslation(false);
 

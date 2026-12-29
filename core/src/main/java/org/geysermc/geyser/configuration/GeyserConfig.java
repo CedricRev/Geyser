@@ -447,6 +447,11 @@ public interface GeyserConfig {
         }
 
         @Comment("""
+            Show player chat to every Bedrock player, even when Xbox privacy settings, blocks or mutes would hide it.
+            Xbox blocks, mutes and parental chat limits no longer apply to server chat when this is on.""")
+        boolean showAllPlayerChat();
+
+        @Comment("""
             Bedrock prevents building and displaying blocks above Y127 in the Nether.
             This config option works around that by changing the Nether dimension ID to the End ID.
             The main downside to this is that the entire Nether will have the same red fog rather than having different fog for each biome.""")
