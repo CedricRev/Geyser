@@ -350,6 +350,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 item instanceof BlockItem ||
                                 BlockRegistries.INTERACTIVE.get().get(blockState.javaId()) ||
                                 blockState.is(Blocks.SPAWNER) ||
+                                isCustomToolTap(session, packet) ||
                                 spawnsEntityOnBlock(session, packet)
                             )
                         ) {
@@ -731,7 +732,8 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
     private static boolean isFailedUseIgnored(GeyserSession session, InventoryTransactionPacket packet) {
         return packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE
             && !spawnsEntityOnBlock(session, packet)
-            && !isMainHandSpawnerTap(session, packet);
+            && !isMainHandSpawnerTap(session, packet)
+            && !isCustomToolTap(session, packet);
     }
 
     // Bedrock predicts a failure here, but Java servers can act on a spawner being clicked
@@ -740,6 +742,20 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         return packet.getActionType() == 0
             && handOf(session, packet) == HandSlot.MAINHAND
             && session.getGeyser().getWorldManager().blockAt(session, packet.getBlockPosition()).is(Blocks.SPAWNER);
+    }
+
+    // Bedrock doesn't know that custom hoes, shovels and axes till, make paths and strip, so it predicts a failure
+    private static boolean isCustomToolTap(GeyserSession session, InventoryTransactionPacket packet) {
+        int hotbarSlot = packet.getHotbarSlot();
+        if (packet.getActionType() != 0 || handOf(session, packet) != HandSlot.MAINHAND || hotbarSlot < 0 || hotbarSlot > 8) {
+            return false;
+        }
+        // The held slot may not be switched yet, so read the slot the packet names
+        PlayerInventory inventory = session.getPlayerInventory();
+        GeyserItemStack stack = inventory.getItem(inventory.getOffsetForHotbar(hotbarSlot));
+        return stack.getComponent(DataComponentTypes.BLOCK_TRANSFORMER) != null
+            && !ItemTranslator.getBedrockItemDefinition(session, stack)
+                .equals(session.getItemMappings().getMapping(stack.asItem()).getBedrockDefinition());
     }
 
     private static boolean spawnsEntityOnBlock(GeyserSession session, InventoryTransactionPacket packet) {
