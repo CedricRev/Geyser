@@ -89,6 +89,15 @@ public class InteractionEntity extends Entity {
     }
 
     @Override
+    protected String getInteractText() {
+        // A named, invisible interaction entity acts as a button labeled with its name
+        if (isInvisible && !nametag.isBlank()) {
+            return nametag;
+        }
+        return super.getInteractText();
+    }
+
+    @Override
     public InteractionResult interact(Hand hand) {
         // these InteractionResults do mirror the java client
         // but the bedrock client won't arm swing itself because of our armor stand workaround

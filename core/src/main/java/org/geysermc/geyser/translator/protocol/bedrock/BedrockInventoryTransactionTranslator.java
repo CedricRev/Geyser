@@ -133,7 +133,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // which is pretty important for thing like attribute swapping, so we have to check if the slot has changed.
         // But **only** switch the slot if we're even going to process this
         // Only `ITEM_USE`, `ITEM_USE_ON_ENTITY`, and `ITEM_RELEASE` carry the selected hotbar slot.
-        boolean skipSlotSwitch = session.isOffhandParity() && ((packet.getTransactionType() == InventoryTransactionType.ITEM_USE && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE && !spawnsEntityOnBlock(session, packet)) || handOf(session, packet) != HandSlot.MAINHAND);
+        boolean skipSlotSwitch = session.isOffhandParity() && ((packet.getTransactionType() == InventoryTransactionType.ITEM_USE && isFailedUseIgnored(session, packet)) || handOf(session, packet) != HandSlot.MAINHAND);
         if (!skipSlotSwitch) {
             switch (packet.getTransactionType()) {
                 case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
@@ -205,7 +205,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                 switch (packet.getActionType()) {
                     case 0 -> {
                         // TODO we might need to check this, but it allows offhand interactions to work
-                        if (session.isOffhandParity() && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE && !spawnsEntityOnBlock(session, packet)) return;
+                        if (session.isOffhandParity() && isFailedUseIgnored(session, packet)) return;
 
                         final Vector3i packetBlockPosition = packet.getBlockPosition();
                         Vector3i blockPos = BlockUtils.getBlockPosition(packetBlockPosition, Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace));
@@ -349,6 +349,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.SUCCESS ||
                                 item instanceof BlockItem ||
                                 BlockRegistries.INTERACTIVE.get().get(blockState.javaId()) ||
+                                blockState.is(Blocks.SPAWNER) ||
                                 spawnsEntityOnBlock(session, packet)
                             )
                         ) {
@@ -725,6 +726,20 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         }
 
         return false;
+    }
+
+    private static boolean isFailedUseIgnored(GeyserSession session, InventoryTransactionPacket packet) {
+        return packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE
+            && !spawnsEntityOnBlock(session, packet)
+            && !isMainHandSpawnerTap(session, packet);
+    }
+
+    // Bedrock predicts a failure here, but Java servers can act on a spawner being clicked
+    private static boolean isMainHandSpawnerTap(GeyserSession session, InventoryTransactionPacket packet) {
+        // Only block taps (action type 0) carry a meaningful block position
+        return packet.getActionType() == 0
+            && handOf(session, packet) == HandSlot.MAINHAND
+            && session.getGeyser().getWorldManager().blockAt(session, packet.getBlockPosition()).is(Blocks.SPAWNER);
     }
 
     private static boolean spawnsEntityOnBlock(GeyserSession session, InventoryTransactionPacket packet) {

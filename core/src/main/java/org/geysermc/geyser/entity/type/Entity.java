@@ -894,6 +894,14 @@ public class Entity implements GeyserEntity {
      * Update the suggestion that the client currently has on their screen for this entity (for example, "Feed" or "Ride")
      */
     public final void updateInteractiveTag() {
+        session.getPlayerEntity().getMetadata().put(EntityDataTypes.INTERACT_TEXT, getInteractText());
+        session.getPlayerEntity().updateBedrockMetadata();
+    }
+
+    /**
+     * The text of the interact button shown to the Bedrock client while mousing over this entity
+     */
+    protected String getInteractText() {
         InteractiveTag tag = InteractiveTag.NONE;
         for (Hand hand: EntityUtils.HANDS) {
             tag = testInteraction(hand);
@@ -901,8 +909,7 @@ public class Entity implements GeyserEntity {
                 break;
             }
         }
-        session.getPlayerEntity().getMetadata().put(EntityDataTypes.INTERACT_TEXT, tag.getValue());
-        session.getPlayerEntity().updateBedrockMetadata();
+        return tag.getValue();
     }
 
     /**
