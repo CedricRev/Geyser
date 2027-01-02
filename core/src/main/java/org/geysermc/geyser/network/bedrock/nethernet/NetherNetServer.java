@@ -34,6 +34,7 @@ import io.netty.util.concurrent.DefaultThreadFactory;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChannelFactory;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChildChannel;
+import org.cloudburstmc.netty.channel.nethernet.NetherNetNative;
 import org.cloudburstmc.netty.channel.nethernet.config.NetherChannelOption;
 import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetHTTPServerSignaling;
 import org.cloudburstmc.netty.channel.nethernet.signaling.PongData;
@@ -67,7 +68,9 @@ import org.geysermc.geyser.network.bedrock.nethernet.signaling.provider.GameOutc
 import org.geysermc.geyser.network.bedrock.nethernet.signaling.provider.GeyserStatusCollector;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.network.helper.TransportHelper;
+import tel.schich.libdatachannel.LibDataChannel;
 import tel.schich.libdatachannel.LibDataChannelArchDetect;
+import tel.schich.libdatachannel.SctpSettings;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -221,6 +224,12 @@ public final class NetherNetServer implements EventRegistrar {
         try {
             // Picks this platform's WebRTC library out of the ones bundled for every platform
             LibDataChannelArchDetect.initialize();
+            NetherNetNative.initialize();
+            LibDataChannel.setSctpSettings(SctpSettings.builder()
+                .minRetransmitTimeoutMs(400)
+                .maxRetransmitTimeoutMs(3200)
+                .maxRetransmitAttempts(10)
+                .build());
         } catch (LinkageError e) {
             logger().error("NetherNet will not start! Could not load its WebRTC native library on " + System.getProperty("os.name")
                 + " (" + System.getProperty("os.arch") + "): " + e.getMessage() + ". This usually means a system library it depends on "
