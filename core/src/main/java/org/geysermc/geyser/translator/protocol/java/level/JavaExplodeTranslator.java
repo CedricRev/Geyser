@@ -60,7 +60,7 @@ public class JavaExplodeTranslator extends PacketTranslator<ClientboundExplodePa
         if (particle != null) {
             ParticleMapping mapping = Registries.PARTICLES.get(particle.getType());
             if (mapping != null) {
-                session.sendUpstreamPacket(mapping.mapParticle(session, particle.getData()).apply(ParticleRandomization.ofStatic(vector)));
+                session.sendUpstreamPacket(mapping.mapParticle(session, particle.getData()).apply(ParticleRandomization.ofStatic(vector, ThreadLocalRandom.current())));
             }
         }
 
