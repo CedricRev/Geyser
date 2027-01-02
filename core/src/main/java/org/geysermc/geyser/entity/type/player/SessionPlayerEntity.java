@@ -541,6 +541,14 @@ public class SessionPlayerEntity extends PlayerEntity {
         this.forceFlagUpdate();
     }
 
+    public void stopUsingItem() {
+        setFlag(EntityFlag.USING_ITEM, false);
+        if (session.isOffhandParity()) {
+            setFlag(EntityFlag.BLOCKING, false);
+            setFlag(EntityFlag.TRANSITION_BLOCKING, false);
+        }
+    }
+
     @Override
     public void resetMetadata() {
         super.resetMetadata();
